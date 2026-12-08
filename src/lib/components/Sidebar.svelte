@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import {
 		Copy,
+		Disc3,
 		Gauge,
 		Library,
 		ListMusic,
@@ -48,6 +49,7 @@
 					badge: live.library?.fileCount ?? 0,
 					live: !!live.library?.scanning
 				},
+				{ href: '/albums', label: 'Albums', icon: Disc3, badge: 0, live: false },
 				{ href: '/studio', label: 'Metadata Studio', icon: WandSparkles, badge: 0, live: false },
 				{ href: '/duplicates', label: 'Duplicates', icon: Copy, badge: 0, live: false }
 			]
