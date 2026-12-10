@@ -1,12 +1,23 @@
 <script lang="ts">
-	import { ArrowLeft, Disc3, Library, Play } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import {
+		ArrowLeft,
+		Disc3,
+		Library,
+		ListPlus,
+		Play,
+		Shuffle,
+		Sparkles,
+		WandSparkles
+	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { duration, plural } from '$lib/client/format';
-	import { artUrl, library, toPlayerTrack } from '$lib/client/library.svelte';
+	import { artUrl, library, shuffled, toPlayerTrack } from '$lib/client/library.svelte';
 	import { player } from '$lib/client/player.svelte';
 	import type { LibraryRow } from '$lib/library-columns';
 	import Artwork from '$lib/components/Artwork.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import AutoTagDialog from '$lib/components/library/AutoTagDialog.svelte';
 
 	type Album = {
 		key: string;
@@ -20,6 +31,9 @@
 	let artist = $state<string | null>(null);
 	let albumKey = $state<string | null>(null);
 	let artistQuery = $state('');
+	let selected = $state(new Set<string>());
+	let lastClicked = -1;
+	let autoTagIds = $state<string[] | null>(null);
 
 	onMount(() => library.load());
 
@@ -60,8 +74,34 @@
 	const shown = $derived(artist ? albums.filter((a) => a.artist === artist) : albums);
 	const open = $derived(albumKey ? (albums.find((a) => a.key === albumKey) ?? null) : null);
 
-	const pickArtist = (name: string | null) => ((artist = name), (albumKey = null));
+	const pickArtist = (name: string | null) => (
+		(artist = name),
+		(albumKey = null),
+		(selected = new Set())
+	);
 	const playAlbum = (a: Album, i = 0) => player.playList(a.tracks.map(toPlayerTrack), i);
+
+	// Same gestures as the Library Explorer: plain click plays, Shift/⌘-click selects.
+	function clickTrack(e: MouseEvent, a: Album, r: LibraryRow, i: number) {
+		if (e.shiftKey && lastClicked >= 0) {
+			const [lo, hi] = [Math.min(lastClicked, i), Math.max(lastClicked, i)];
+			selected = new Set([...selected, ...a.tracks.slice(lo, hi + 1).map((x) => x.id)]);
+		} else if (e.metaKey || e.ctrlKey) {
+			const next = new Set(selected);
+			if (!next.delete(r.id)) next.add(r.id);
+			selected = next;
+		} else {
+			if (selected.size) selected = new Set();
+			if (player.current?.id === r.id) player.toggle();
+			else playAlbum(a, i);
+		}
+		lastClicked = i;
+	}
+	const selectedRows = () => open?.tracks.filter((r) => selected.has(r.id)) ?? [];
+	function openInStudio(ids: string[]) {
+		sessionStorage.setItem('calliope:studio-ids', JSON.stringify(ids));
+		goto('/studio');
+	}
 </script>
 
 <svelte:head><title>Albums · Calliope</title></svelte:head>
@@ -122,7 +162,7 @@
 				<div class="flex items-center gap-4 border-b border-white/5 p-4">
 					<button
 						class="btn btn-ghost btn-icon btn-sm"
-						onclick={() => (albumKey = null)}
+						onclick={() => ((albumKey = null), (selected = new Set()))}
 						title="Back"><ArrowLeft class="h-4 w-4" /></button
 					>
 					<Artwork
@@ -143,12 +183,21 @@
 					<button class="btn btn-sm btn-primary" onclick={() => playAlbum(open)}
 						><Play class="h-3 w-3" fill="currentColor" /> Play</button
 					>
+					<button
+						class="btn btn-sm"
+						onclick={() => player.playList(shuffled(open.tracks).map(toPlayerTrack))}
+						><Shuffle class="h-3 w-3" /> Shuffle</button
+					>
 				</div>
 				{#each open.tracks as r, i (r.id)}
 					{@const playing = player.current?.id === r.id}
 					<button
-						class="flex h-11 w-full items-center gap-3 border-b border-white/[0.03] px-4 text-left text-[13px] transition-colors hover:bg-white/[0.025]"
-						onclick={() => (playing ? player.toggle() : playAlbum(open, i))}
+						class="flex h-11 w-full items-center gap-3 border-b border-white/[0.03] px-4 text-left text-[13px] transition-colors select-none {selected.has(
+							r.id
+						)
+							? 'bg-amber/[0.07]'
+							: 'hover:bg-white/[0.025]'}"
+						onclick={(e) => clickTrack(e, open, r, i)}
 					>
 						<span
 							class="w-6 text-right font-mono text-[11px] {playing ? 'text-amber' : 'text-ink-500'}"
@@ -165,7 +214,10 @@
 			<div class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4 pb-6">
 				{#each shown as a (a.key)}
 					<div class="group [contain-intrinsic-size:220px] [content-visibility:auto]">
-						<button class="relative block w-full" onclick={() => (albumKey = a.key)}>
+						<button
+							class="relative block w-full"
+							onclick={() => ((albumKey = a.key), (selected = new Set()), (lastClicked = -1))}
+						>
 							<div
 								class="aspect-square overflow-hidden rounded-md border border-ink-700 bg-ink-800 transition-colors group-hover:border-ink-500"
 							>
@@ -193,3 +245,30 @@
 		{/if}
 	</div>
 </div>
+
+{#if selected.size > 1}
+	<div class="fixed right-0 bottom-24 left-0 z-40 flex justify-center px-4 lg:left-64">
+		<div class="glass flex animate-rise items-center gap-2 !bg-ink-850/95 py-2 pr-2 pl-4 text-xs">
+			<span class="mr-1 text-amber-glow">{selected.size} selected</span>
+			<button
+				class="btn btn-sm btn-primary"
+				onclick={() => player.playList(selectedRows().map(toPlayerTrack))}
+				><Play class="h-3 w-3" /> Play</button
+			>
+			<button class="btn btn-sm" onclick={() => player.enqueue(selectedRows().map(toPlayerTrack))}
+				><ListPlus class="h-3 w-3" /> Add to queue</button
+			>
+			<button class="btn btn-sm btn-violet" onclick={() => openInStudio([...selected])}
+				><WandSparkles class="h-3 w-3" /> Edit tags</button
+			>
+			<button class="btn btn-sm btn-violet" onclick={() => (autoTagIds = [...selected])}
+				><Sparkles class="h-3 w-3" /> Auto-tag</button
+			>
+			<button class="btn btn-sm btn-ghost" onclick={() => (selected = new Set())}>Clear</button>
+		</div>
+	</div>
+{/if}
+
+{#if autoTagIds}
+	<AutoTagDialog ids={autoTagIds} onclose={() => (autoTagIds = null)} />
+{/if}

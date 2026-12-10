@@ -62,3 +62,13 @@ export const toPlayerTrack = (r: LibraryRow): PlayerTrack => ({
 
 export const artUrl = (r: Pick<LibraryRow, 'id' | 'hasArtwork'>) =>
 	r.hasArtwork ? `/api/library/${r.id}/art` : null;
+
+/** Fisher–Yates copy; the player has no shuffle mode, so we shuffle the list we hand it. */
+export function shuffled<T>(list: T[]): T[] {
+	const a = [...list];
+	for (let i = a.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[a[i], a[j]] = [a[j], a[i]];
+	}
+	return a;
+}

@@ -12,6 +12,7 @@
 		LoaderCircle,
 		Play,
 		RefreshCw,
+		Shuffle,
 		Rows3,
 		Search,
 		SlidersHorizontal,
@@ -22,7 +23,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { api } from '$lib/client/api';
 	import { bytes, duration, plural } from '$lib/client/format';
-	import { artUrl, library, toPlayerTrack } from '$lib/client/library.svelte';
+	import { artUrl, library, shuffled, toPlayerTrack } from '$lib/client/library.svelte';
 	import { live } from '$lib/client/live.svelte';
 	import { player } from '$lib/client/player.svelte';
 	import { toasts } from '$lib/client/toasts.svelte';
@@ -359,6 +360,12 @@
 			</div>
 			<button class="btn btn-sm btn-primary" disabled={!rows.length} onclick={() => playFrom(0)}
 				><Play class="h-3 w-3" fill="currentColor" /> Play all</button
+			>
+			<button
+				class="btn btn-sm"
+				disabled={!rows.length}
+				onclick={() => player.playList(shuffled(rows).map(toPlayerTrack))}
+				><Shuffle class="h-3 w-3" /> Shuffle</button
 			>
 
 			{#if showFilters}
